@@ -1,21 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LZ Live Scanner Test</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LZ Live Scanner</title>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <style>
-body{font:18px Arial;background:#eef2f6;margin:0;padding:20px}main{max-width:500px;margin:auto;background:white;padding:20px;border-radius:12px}button{width:100%;padding:16px;margin:8px 0;background:#17365d;color:white;border:0;border-radius:8px;font-size:18px}video{width:100%;border-radius:8px}#status{overflow-wrap:anywhere} [hidden]{display:none!important}
-</style>
-</head>
-<body><main><h2>LZ Lighting</h2><p>Live QR scanner test</p><button id="start">Start live scanner</button><button id="stop" hidden>Stop camera</button><video id="video" playsinline muted hidden></video><p id="status" role="status">Ready to scan</p></main>
-<script>
-const video=document.getElementById('video'),status=document.getElementById('status'),start=document.getElementById('start'),stop=document.getElementById('stop');
+body{font:18px Arial;background:#eef2f6;margin:0;padding:20px}main{max-width:500px;margin:auto;background:white;padding:20px;border-radius:12px}button{width:100%;padding:16px;margin:8px 0;background:#17365d;color:white;border:0;border-radius:8px;font-size:18px}button:disabled{opacity:.5}video{width:100%;border-radius:8px}#status{overflow-wrap:anywhere}[hidden]{display:none!important}#next{background:#218739}
+</style></head>
+<body><main><h2>LZ Lighting</h2><p>Van Material Checkout</p>
+<button id="van">Scan van QR code</button><p id="vanValue">No van scanned</p>
+<button id="product">Scan product QR code</button><p id="productValue">No product scanned</p>
+<button id="stop" hidden>Stop camera</button><video id="video" playsinline muted hidden></video>
+<p id="status" role="status">Ready to scan van</p>
+<button id="next" disabled>Continue to checkout</button>
+</main><script>
+const el=id=>document.getElementById(id);
+const video=el('video'),status=el('status'),stop=el('stop');
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
-let stream=null,frame=0,active=false,last=0,session=0;
-function close(){session++;active=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;stop.hidden=true;start.disabled=false;}
-function scan(now){if(!active)return;try{if(video.readyState>=2&&now-last>120){last=now;canvas.width=video.videoWidth;canvas.height=video.videoHeight;ctx.drawImage(video,0,0);const p=ctx.getImageData(0,0,canvas.width,canvas.height);const result=jsQR(p.data,p.width,p.height,{inversionAttempts:'attemptBoth'});if(result){close();status.textContent='Scanned: '+result.data;return;}}frame=requestAnimationFrame(scan);}catch(e){close();status.textContent='Scanner error: '+e.message;}}
-start.onclick=async()=>{close();const token=session;start.disabled=true;status.textContent='Opening camera...';try{if(typeof jsQR!=='function')throw new Error('QR library did not load');if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera API unavailable');const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});if(token!==session){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;video.hidden=false;stop.hidden=false;await video.play();if(token!==session)return;active=true;last=0;status.textContent='Point camera at QR code';frame=requestAnimationFrame(scan);}catch(e){if(token!==session)return;close();status.textContent='Camera unavailable: '+e.name+' '+e.message;}};
-stop.onclick=()=>{close();status.textContent='Camera stopped';};window.addEventListener('pagehide',close);
+let stream=null,frame=0,active=false,last=0,session=0,target='',van='',product='';
+function refresh(){el('vanValue').textContent=van||'No van scanned';el('productValue').textContent=product||'No product scanned';el('next').disabled=active||!!stream||!van||!product;}
+function close(){session++;active=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;stop.hidden=true;el('van').disabled=false;el('product').disabled=false;refresh();}
+function scan(now){if(!active)return;try{if(video.readyState>=2&&now-last>120){last=now;canvas.width=video.videoWidth;canvas.height=video.videoHeight;ctx.drawImage(video,0,0);const p=ctx.getImageData(0,0,canvas.width,canvas.height);const result=jsQR(p.data,p.width,p.height,{inversionAttempts:'attemptBoth'});if(result){const code=result.data.trim().toUpperCase();const valid=target==='van'?/^LZ-VAN-\d{2}$/.test(code):/^LZ-P-\d+$/.test(code);if(valid){if(target==='van')van=code;else product=code;close();status.textContent='Scanned: '+code+(van&&product?' â€” continue to checkout':' â€” scan the remaining code');return;}status.textContent='Wrong QR type. Scan a '+target+' code.';}}frame=requestAnimationFrame(scan);}catch(e){close();status.textContent='Scanner error: '+e.message;}}
+async function start(which){close();target=which;const token=session;el('van').disabled=true;el('product').disabled=true;el('next').disabled=true;stop.hidden=false;status.textContent='Opening camera...';try{if(typeof jsQR!=='function')throw new Error('QR library did not load');if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera API unavailable');const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});if(token!==session){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;video.hidden=false;await video.play();if(token!==session)return;active=true;last=0;status.textContent='Point camera at '+which+' QR code';frame=requestAnimationFrame(scan);}catch(e){if(token!==session)return;close();status.textContent='Camera unavailable: '+e.message;}}
+el('van').onclick=()=>start('van');el('product').onclick=()=>start('product');
+stop.onclick=()=>{close();status.textContent='Camera stopped';};
+el('next').onclick=()=>{if(!van||!product)return;const url=new URL('https://script.google.com/macros/s/AKfycbwwkpEfb0zNa1PFWXs7t9_K7EvDRmKv5jhEk_iO5ttwuDrWosfL5cSDzPJ9Rw1KrWl8/exec');url.search=new URLSearchParams({mode:'live',van,product}).toString();window.location.assign(url.toString());};
+window.addEventListener('pagehide',close);refresh();
 </script></body></html>
